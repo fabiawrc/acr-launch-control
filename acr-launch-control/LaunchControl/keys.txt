@@ -1,0 +1,11 @@
+# LaunchControl keys, written by the mod at every game start: do not edit.
+# wheel: yes
+# id | default keys | what it does
+launch | F7 | Launch control on/off
+mode | F6 | Next mode: asphalt, gravel, snow
+asphalt | NONE | Asphalt mode
+gravel | NONE | Gravel mode
+snow | NONE | Snow mode
+gear_search | F5 | Search the gear display, only if L does not appear
+details | F8 | Write details to UE4SS.log
+throttle_test | F9 | Throttle test: full throttle in neutral, the revs drop for 2 s

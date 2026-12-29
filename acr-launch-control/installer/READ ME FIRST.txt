@@ -1,0 +1,27 @@
+Launch Control for Assetto Corsa Rally 1.1
+OFFLINE USE ONLY
+
+INSTALLATION
+1. Close the game.
+2. Extract the whole zip anywhere, for example to the desktop.
+3. Double-click Install.cmd. If Windows shows a warning, choose More info > Run anyway.
+4. Press your button for launch control, then the button for changing the mode. It can be a wheel button or a keyboard key F1 to F12. Enter keeps the default keys, F7 for launch control and F6 for the mode.
+5. Start the game from Steam as usual.
+
+The installer finds the game through Steam, copies the mod and adds UE4SS (the mod loader) only if you do not have it. Your other mods stay.
+
+WITHOUT THE INSTALLER
+1. In Steam, right-click Assetto Corsa Rally > Manage > Browse local files. The game folder opens.
+2. If you do not have UE4SS: copy the folder acr from UE4SS into the game folder. Skip this if you already have UE4SS, it would overwrite its settings.
+3. Copy the folder acr from Launch Control into the game folder.
+4. Run Setup.cmd in acr\Binaries\Win64\ue4ss\Mods\LaunchControl.
+
+IF SOMETHING IS DIFFERENT
+- Update: run Install.cmd of the new version. Your buttons and settings stay.
+- Uninstall: run Uninstall.cmd.
+- Change the buttons later: run Install.cmd again and answer Y.
+- Rotary with fixed positions, more buttons, other keys: run Setup.cmd in the mod folder.
+- The installer reports another dwmapi.dll: a mod such as ACR Rewind uses the same file as UE4SS. Only one of them can be installed.
+- The mod does not load: open ue4ss\Mods\mods.txt in Notepad and add the line LaunchControl : 1 above the line with Keybinds.
+
+How to use the mod: README.md in the folder LaunchControl.
