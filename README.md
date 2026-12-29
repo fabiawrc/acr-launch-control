@@ -1,4 +1,4 @@
-# Launch Control for Assetto Corsa Rally 1.1
+# Launch Control for Assetto Corsa Rally 1.2
 
 Rally2 style launch control: hold full throttle on the start line, the rpm stays at the launch value and "L" blinks on the dash. During the launch the rpm limit rises until the car is moving.
 
@@ -60,9 +60,9 @@ Keys can be changed in Setup, or in ACR Launcher: Mods page, UE4SS list, click L
 |---|---|---|---|
 | Skoda Fabia RS Rally2, VW Polo GTI R5, Hyundai i20 N Rally2, every car with "Rally2" or "R5" in its name, also from mods | 6900 | 6100 | 5400 |
 | Peugeot 208 Rally4 | 5200 | 4800 | 4300 |
-| Peugeot 206 WRC | 5300 | 5500 | 4500 |
-| Citroen Xsara WRC | 5500 | 5700 | 4700 |
-| Mod cars with "WRC" or "Rally1" in their name | 5500 | 5700 | 4700 |
+| Peugeot 206 WRC | 5500 | 5300 | 4500 |
+| Citroen Xsara WRC | 5700 | 5500 | 4700 |
+| Mod cars with "WRC" or "Rally1" in their name | 5700 | 5500 | 4700 |
 
 Only the range of the Fabia R5 (5500 to 7400 rpm) comes from a real driver. The other values are derived from it or estimated. Other cars show "-". You can add cars in `user\config.lua`, see `user\README.txt`.
 

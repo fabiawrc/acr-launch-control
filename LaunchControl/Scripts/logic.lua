@@ -3,7 +3,7 @@
 -- go = launching, the rpm limit rises until off_kmh
 local M = {}
 function M.new(c)
-  local s = { state = "off", i = 0, stale = 0, time = 0, cuts = {}, rate = 0, since = 0, learned = {} }
+  local s = { state = "off", i = 0, stale = 0, time = 0, cuts = {}, rate = 0, since = 0, learned = {}, k = 1, low = 0 }
   local function allowed(d) for _, g in ipairs(c.gears) do if d.gear == g + c.gear_offset then return true end end return false end
   local function free() s.i, s.cuts, s.near, s.calm = 0, {}, nil, 0 end
   -- remembers the throttle cut of the last 0.15 s (at least 5 frames), the game reports throttle with a delay
@@ -39,11 +39,14 @@ function M.new(c)
     if self.stale > 0.3 or shifted or not allowed(d) or d.speed >= c.off_kmh or (moving and self.state == "armed") then self.state = "off"; free(); return nil end
     if self.state == "armed" then
       if d.gas < c.full_gas then return nil end
-      self.state = "hold"; free()
+      self.state = "hold"; free(); self.low = 0
+      if not self.known then self.probe, self.seen = 0, {} end -- until the test says 1, it makes the revs climb less smoothly
     end
     -- the game reports throttle after the cut; real pedal = reported throttle + recent cut
     local cut = 0; for _, v in ipairs(self.cuts) do cut = math.max(cut, v.cut) end
-    if d.gas + cut < c.release_gas then self.state = moving and "off" or "armed"; free(); return nil end
+    -- released = for a moment, not in a single frame: the game reports the throttle late and in steps
+    self.low = d.gas + cut < c.release_gas and self.low + dt or 0
+    if self.low > 0.12 then self.state = moving and "off" or "armed"; self.probe = nil; free(); return nil end
     if moving then
       if self.state == "hold" then self.state, self.t, self.gear = "go", 0, d.gear end
       self.t = self.t + dt
@@ -55,23 +58,48 @@ function M.new(c)
       return 1 - u
     end
     self.state = "hold"
+    -- Test at the beginning of the first launch: a known cut is sent and compared with the throttle the game reports then.
+    -- k = how many times stronger the cut works than asked for. It was 2 when the game took it twice; the caller divides the cut by k.
+    if self.probe then
+      self.probe = self.probe + dt; self.k = 1
+      if self.probe > 0.045 and self.stale == 0 then table.insert(self.seen, d.gas) end
+      if self.probe < 0.075 or (#self.seen < 2 and self.probe < 0.2) then remember(0.5); return 0.5 end
+      table.sort(self.seen); local gas = self.seen[math.ceil(#self.seen / 2)]
+      if gas then
+        local k = (1 - gas) / 0.5 -- 2 means also more than 2, the throttle is closed then
+        self.k = k > 1.3 and k or 1; self.measured = k
+        -- a stronger cut is measured again at the next launch: a pedal lifted during the test looks the same and must not stay for the whole session
+        self.known = self.k == 1
+      end
+      self.probe, self.cuts = nil, {}; remember(0.5)
+    end
     self.clock = (self.clock or 0) + dt
     local e = c.target_rpm - d.rpm
     -- full throttle until the revs are about to reach the target, then the controller takes over;
     -- it starts with the throttle that held these revs last time, so the revs do not overshoot into the limiter
     local key = (d.car or "") .. c.target_rpm
-    if not self.near and d.rpm + self.rate * c.lead >= c.target_rpm then self.near = 0; self.i = (self.learned[key] or math.max(0.2, math.min(0.9, (c.target_rpm - 1200) / c.free_rpm))) - c.base_gas end
+    if not self.near and d.rpm + self.rate * c.lead >= c.target_rpm then self.near = 0; self.i = (self.learned[key] or math.max(0.15, math.min(0.6, c.first_gas + c.target_rpm * c.first_gas_rpm))) - c.base_gas end
     local u = 1
     if self.near then
       self.near = self.near + dt
-      local p = c.base_gas + e * c.kp - self.rate * c.kd
+      local p = c.base_gas + math.min(e * c.kp, c.push or 1) - self.rate * c.kd -- push = most throttle added below the target, limits how fast the revs climb
       local ki = self.near < c.settle and c.ki_fast or c.ki
       -- the correction waits while the revs are still on their way to the target
       local coming = e * self.rate > 0 and math.abs(self.rate) > c.coming
-      if not coming and (p + self.i < 1 or e < 0) and (p + self.i > 0 or e > 0) then self.i = math.max(-c.base_gas, math.min(1 - c.base_gas, self.i + e * ki * dt)) end
+      local quiet, steady = c.quiet or 0, math.abs(self.rate) < (c.steady or 0)
+      if math.abs(e) <= quiet then self.wait = 0 -- close enough, nothing to correct
+      elseif steady then
+        -- The revs stand still off the target: the game does not follow a slowly creeping throttle, so the correction is made in visible steps.
+        self.wait = (self.wait or 0) + dt
+        if self.wait > c.step_time then self.wait = 0; self.i = math.max(-c.base_gas, math.min(1 - c.base_gas, self.i + (e > 0 and c.step or -c.step))) end
+      elseif not coming and (p + self.i < 1 or e < 0) and (p + self.i > 0 or e > 0) then
+        self.wait = 0; self.i = math.max(-c.base_gas, math.min(1 - c.base_gas, self.i + e * ki * dt))
+      end
       u = math.max(0, math.min(1, p + self.i))
-      self.calm = math.abs(e) < 40 and self.calm + dt or 0
-      if self.calm > 0.3 then self.learned[key] = c.base_gas + self.i end
+      -- learned = the throttle the game itself reports while the revs stand on the target; the next launch starts from it
+      self.calm = math.abs(e) <= math.max(quiet, 40) and steady and self.stale == 0 and self.calm + dt or self.calm
+      if math.abs(e) > math.max(quiet, 40) or not steady then self.calm = 0 end
+      if self.calm > 0.3 and d.gas > 0.05 and d.gas < 0.95 then self.learned[key] = d.gas end
     end
     if (c.pulse or 0) > 0 and math.abs(e) < 400 then -- limiter pulsing
       u = math.max(0, math.min(1, u + ((self.clock * c.pulse_hz) % 1 < 0.5 and c.pulse or -c.pulse)))
@@ -111,6 +139,12 @@ function M.presets(c)
     for k, v in pairs(s) do if k ~= "rpm_add" and k ~= "end_add" and k ~= "tracks" then c[k] = v end end
     if c.rpm and c.rpm[surface] then c.target_rpm = c.rpm[surface] -- the car has its own rpm for this surface
     else c.target_rpm, c.end_rpm = c.target_rpm + s.rpm_add, c.end_rpm + s.end_add end
+    for _, p in ipairs(base.control or {}) do -- how the engine answers at these revs, applies also to a car with own rpm
+      if name:lower():find(p.match) and c.target_rpm < (p.below or math.huge) then
+        for k, v in pairs(p) do if k ~= "match" and k ~= "below" then c[k] = v end end
+        break
+      end
+    end
     return m
   end
 end

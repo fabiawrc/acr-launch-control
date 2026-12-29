@@ -1,6 +1,6 @@
 -- Launch Control for Assetto Corsa Rally (UE4SS Lua mod)
 -- Buttons and keys are set in Setup.cmd. Your own values go to user\config.lua.
-local VERSION = "1.1"
+local VERSION = "1.2"
 local here = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*[/\\])") or ""
 local user = here .. "../user/"
 local function log(s) print("[LaunchControl] " .. tostring(s) .. "\n") end
@@ -15,8 +15,11 @@ if read(user .. "config.lua") then
     for _, c in ipairs(own.cars or {}) do cars[#cars + 1] = c end
     for _, c in ipairs(cfg.cars) do cars[#cars + 1] = c end
     for name, s in pairs(own.surfaces or {}) do if cfg.surfaces[name] then for k, v in pairs(s) do cfg.surfaces[name][k] = v end end end
-    for k, v in pairs(own) do if k ~= "cars" and k ~= "surfaces" then cfg[k] = v end end
-    cfg.cars = cars; log("user\\config.lua loaded")
+    local control = {} -- like cars: the player's entries come before the built-in ones
+    for _, c in ipairs(own.control or {}) do control[#control + 1] = c end
+    for _, c in ipairs(cfg.control or {}) do control[#control + 1] = c end
+    for k, v in pairs(own) do if k ~= "cars" and k ~= "surfaces" and k ~= "control" then cfg[k] = v end end
+    cfg.cars, cfg.control = cars, control; log("user\\config.lua loaded")
   else log("user\\config.lua is not valid and was ignored: " .. tostring(own)) end
 end
 local set = { autostart = "0", key_launch = "F7", key_mode = "F6", key_gauge = "F5", key_dump = "F8", key_test = "F9" }
@@ -37,6 +40,21 @@ keys.setup("LaunchControl", {
 }, true)
 
 local lc, test_until, last = logic.new(cfg), 0, os.clock()
+-- user\learned.txt: throttle that held the launch rpm of a car last time, "car and rpm=throttle". The first launch after a game start begins with it.
+local learned_saved = {}
+for k, v in (read(user .. "learned.txt") or ""):gmatch("([^\r\n=]+)=([%d%.]+)") do
+  local n = tonumber(v); if n and n > 0.05 and n < 0.95 then lc.learned[k], learned_saved[k] = n, n end
+end
+local function save_learned()
+  local changed = false
+  for k, v in pairs(lc.learned) do if math.abs(v - (learned_saved[k] or 0)) > 0.004 then changed = true end end
+  if not changed then return end
+  local keys = {}; for k in pairs(lc.learned) do if not k:find("[=\r\n]") then keys[#keys + 1] = k end end; table.sort(keys)
+  local f = io.open(user .. "learned.txt", "w"); if not f then return end
+  for _, k in ipairs(keys) do f:write(string.format("%s=%.3f\n", k, lc.learned[k])); learned_saved[k] = lc.learned[k] end
+  f:close()
+end
+local overlay = dofile(here .. "debug.lua").new(here, VERSION, read(user .. "config.lua") ~= nil)
 local told = {}
 local function complain(e) e = tostring(e); if not told[e] then told[e] = true; log("error: " .. e) end end -- each error only once
 local gear = dofile(here .. "gear.lua").new(user .. "gauges.txt", log)
@@ -66,7 +84,8 @@ local function reduce(v)
   if not find() then if not said then said = true; log("not found: input subsystem or " .. cfg.action) end; return end
   local vec = { X = -v, Y = 0.0, Z = 0.0 }
   local good, e = pcall(function()
-    if original == nil then original = action.AccumulationBehavior; action.AccumulationBehavior = 1 end -- 1 = Cumulative
+    if original == nil then original = action.AccumulationBehavior end
+    if action.AccumulationBehavior ~= 1 then action.AccumulationBehavior = 1 end -- 1 = Cumulative; checked every frame, without it the cut does nothing
     subsystem:InjectInputVectorForAction(action, vec, {}, {})
   end)
   if not good then -- the function belongs to an interface, try to call it directly
@@ -184,9 +203,38 @@ local function twice(what, source, now)
   if p and p.source ~= source and now - p.at < 0.3 then return true end
   last_press[what] = { source = source, at = now }; return false
 end
+-- The cut is added to the pedal in every frame. If this code ran twice in one frame, the throttle would be cut twice, so a second run is skipped.
+local lib, frame_was, frame_at, repeats, no_frames = nil, nil, 0, 0, false
+local function repeated(now)
+  if no_frames then return false end
+  local good, n = pcall(function() lib = ok(lib) and lib or StaticFindObject("/Script/Engine.Default__KismetSystemLibrary"); return tonumber(lib:GetFrameCount()) end)
+  if not good or not n then no_frames = true; log("frame counter not available: " .. tostring(n)); return false end
+  if n ~= frame_was then frame_was, frame_at = n, now; return false end
+  if now - frame_at > 0.5 then no_frames = true; log("frame counter stands still, not used"); return false end
+  repeats = repeats + 1; if repeats == 1 or repeats == 1000 then log("the mod was called " .. repeats .. "x again in the same frame, skipped") end
+  return true
+end
+-- Only one Launch Control may work: the one started last. An older one (a copy of the folder, mods loaded again) stops.
+local me, given_way = tostring(os.time()) .. "-" .. tostring(math.random(1000000)) .. "-" .. tostring({}), false
+local function shared(value)
+  local good, v = pcall(function()
+    if value then ModRef:SetSharedVariable("ACRLaunchControlOwner", value) end
+    return ModRef:GetSharedVariable("ACRLaunchControlOwner")
+  end)
+  if not good and value then log("check for a second copy not available: " .. tostring(v)) end
+  return good and v or nil
+end
+do local before = shared(); if before then log("another Launch Control was already loaded, it stops now") end; shared(me) end
+local owner_at = 0
 local names = { off = "off", armed = "ARMED, waiting for full throttle", hold = "full throttle, holding rpm", go = "launching, limit rising" }
 local function frame()
-  local now = os.clock(); local dt = math.min(now - last, 0.1); last = now
+  local now = os.clock()
+  if given_way or repeated(now) then return end
+  if now - owner_at > 0.5 then
+    owner_at = now; local owner = shared()
+    if owner and owner ~= me then given_way = true; restore(); log("a newer copy of Launch Control is running, this one (" .. here .. ") stopped"); return end
+  end
+  local dt = math.min(now - last, 0.1); last = now
   alive(now)
   local d = telemetry()
   if key_mode then
@@ -230,7 +278,10 @@ local function frame()
   else released = nil end
   local cut = lc:step(d, dt)
   if lc.state == "hold" and was ~= "hold" then used = { rpm = cfg.target_rpm, surface = surface } end
-  if lc.state ~= was then was = lc.state; log(names[was]) end
+  if lc.state ~= was then
+    if was == "hold" then local g, e = pcall(save_learned); if not g then complain(e) end end
+    was = lc.state; log(names[was])
+  end
   local r = meter(lc.state, d, now)
   if r then
     log(string.format("start: %.0f rpm, boost %.2f, 0-50 in %.2f s, 0-100 in %s", r.rpm, r.boost, r.t50, r.t100 and string.format("%.2f s", r.t100) or "-"))
@@ -238,7 +289,11 @@ local function frame()
   end
   if now < test_until then cut = 0.5; if d and d.gas < 0.2 then test_until = 0; cut = nil end
   elseif test_until > 0 then log("test: done, rpm " .. (d and d.rpm or "?")); test_until = 0 end
-  if cut then reduce(cut) else restore() end
+  if lc.measured then
+    log(string.format("throttle test: a cut of 50 %% worked %.2f times%s", lc.measured, lc.k ~= 1 and ", the cut is divided by it" or "")); lc.measured = nil
+  end
+  if cut then reduce(cut / (lc.state == "off" and 1 or lc.k)) else restore() end
+  do local g, e = pcall(overlay, now, lc, d, cut, cfg, surface, repeats); if not g then complain(e) end end
   -- the display comes after the rpm control, so an error in it cannot stop the control
   local sign = cfg.gear_label
   if lc.state == "hold" and (cfg.blink_hz or 0) > 0 and (now * cfg.blink_hz) % 1 >= 0.5 then sign = " " end

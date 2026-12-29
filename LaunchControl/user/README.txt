@@ -4,6 +4,7 @@ buttons.txt    wheel buttons, written by Setup.cmd
 settings.txt   keyboard keys and automatic start, written by Setup.cmd
 gauges.txt     gear displays found in the game
 starts.csv     log of your measured starts
+learned.txt    throttle that held the launch rpm of each car last time; delete it to start again
 report.txt     diagnostic report from Setup.cmd
 config.lua     optional, your own changes to Scripts\config.lua, for example:
 

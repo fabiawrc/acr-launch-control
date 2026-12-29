@@ -1,5 +1,5 @@
 ﻿# Shared by Setup and the helper: files and settings
-$script:Version = '1.1'
+$script:Version = '1.2'
 $script:Root = [IO.Path]::GetDirectoryName($PSScriptRoot)
 $script:UserDir = Join-Path $Root 'user'
 $script:ButtonFile = Join-Path $UserDir 'buttons.txt'

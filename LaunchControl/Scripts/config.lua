@@ -19,8 +19,13 @@ return {
   settle       = 0.8,    -- how long ki_fast is used (s)
   kd           = 0.00002,-- controller: brakes a fast change of the revs
   coming       = 600,   -- the correction waits while the revs move to the target faster than this (rpm per second)
+  quiet        = 50,    -- no correction this close to the target (rpm): the game does not follow very small changes of the throttle
+  steady       = 60,    -- the revs count as standing still below this change (rpm per second)
+  step         = 0.01,  -- standing still but further than "quiet" from the target: the throttle is corrected in steps of this size
+  step_time    = 0.25,  -- time between two such steps (s)
   lead         = 0.13,  -- the controller takes over this long before the target (s)
-  free_rpm     = 7800,   -- first guess of the throttle that holds the revs: (target - 1200) / free_rpm
+  first_gas    = 0.16,   -- first guess of the throttle that holds the revs: first_gas + launch rpm * first_gas_rpm,
+  first_gas_rpm = 0.000025, -- measured: 0.27 at 4500 rpm, 0.30 at 5500, 0.33 at 6900. After the first launch the mod uses what it learned (user\learned.txt).
   gear_label   = "L",    -- shown instead of the gear while armed
   blink_hz     = 4,      -- blinks per second at full throttle (0 = steady)
   action       = "IA_Gas",
@@ -33,21 +38,30 @@ return {
   -- Cars that really had launch control. The first match in the car name wins.
   -- rpm = launch rpm per surface, end_rpm = limit at the end of the launch.
   cars = {
-    -- World Rally Cars, also from mods. Estimates based on the engine's peak power.
-    { match = "206",    rpm = { asphalt = 5300, gravel = 5500, snow = 4500 }, end_rpm = 6500 },
-    { match = "xsara",  rpm = { asphalt = 5500, gravel = 5700, snow = 4700 }, end_rpm = 6500 },
+    -- World Rally Cars, also from mods. Estimates based on the engine's peak power. More grip = higher launch rpm: asphalt, gravel, snow.
+    { match = "206 ?wrc", rpm = { asphalt = 5500, gravel = 5300, snow = 4500 }, end_rpm = 6500 },
+    { match = "xsara",  rpm = { asphalt = 5700, gravel = 5500, snow = 4700 }, end_rpm = 6500 },
     -- Documented: the Fabia R5 launches between 5,500 and 7,400 rpm depending on grip (driver M. Marczyk), FIA limiter 7,500.
     -- The other Rally2 cars are derived from it: same class, same limiter.
     { match = "rally ?2%f[%D]", rpm = { asphalt = 6900, gravel = 6100, snow = 5400 }, end_rpm = 7400 },
     { match = "[^t ] ?r5%f[%D]", rpm = { asphalt = 6900, gravel = 6100, snow = 5400 }, end_rpm = 7400 }, -- R5 = the older name of Rally2, but not "Renault R5"
     { match = "wrc2%f[%D]", rpm = { asphalt = 6900, gravel = 6100, snow = 5400 }, end_rpm = 7400 }, -- the class WRC2, not "WRC 2001"
     -- Every other car with WRC or Rally1 in its name. This has to stay above fabia, polo and i20: Fabia WRC, Polo R WRC, i20 WRC.
-    { match = "wrc",    rpm = { asphalt = 5500, gravel = 5700, snow = 4700 }, end_rpm = 6500 },
-    { match = "rally ?1%f[%D]", rpm = { asphalt = 5500, gravel = 5700, snow = 4700 }, end_rpm = 6500 },
+    { match = "wrc",    rpm = { asphalt = 5700, gravel = 5500, snow = 4700 }, end_rpm = 6500 },
+    { match = "rally ?1%f[%D]", rpm = { asphalt = 5700, gravel = 5500, snow = 4700 }, end_rpm = 6500 },
     { match = "fabia",  rpm = { asphalt = 6900, gravel = 6100, snow = 5400 }, end_rpm = 7400 },
     { match = "polo",   rpm = { asphalt = 6900, gravel = 6100, snow = 5400 }, end_rpm = 7400 },
     { match = "i20",    rpm = { asphalt = 6900, gravel = 6100, snow = 5400 }, end_rpm = 7400 },
     { match = "208",    rpm = { asphalt = 5200, gravel = 4800, snow = 4300 }, end_rpm = 6100 }, -- estimate
+  },
+
+  -- Rpm control of cars whose engine answers in another way than the common values above expect. The first match in the car name wins,
+  -- below = only when the launch rpm are lower than this. It applies also to cars with own rpm in user\config.lua.
+  control = {
+    -- answers to the throttle about twice as fast as a Rally2 engine: with the common damping the throttle and the revs swung (+-300 rpm)
+    { match = "206 ?wrc", kp = 0.0002, kd = 0.000005, lead = 0.8, push = 0.07, ki = 0.0011, ki_fast = 0.0009, settle = 0.66, coming = 1120 },
+    -- every other car: the lower the revs, the stronger the engine answers to the throttle (a Rally2 at 5400 rpm about 1.7 times as strong as at 6900)
+    { match = "", below = 6500, kp = 0.0002, kd = 0.00001, lead = 0.8, push = 0.05, ki = 0.0006, ki_fast = 0.0006, settle = 0.66, coming = 1120 },
   },
 
   -- Launch modes. rpm_add and end_add are used only for cars without their own rpm.
