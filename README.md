@@ -2,10 +2,6 @@
 
 Rally2 style launch control: hold full throttle on the start line, the rpm stays at the launch value and "L" blinks on the dash. During the launch the rpm limit rises until the car is moving.
 
-## OFFLINE USE ONLY
-The mod changes how the car starts. Do not use it online or in events with leaderboards.
-It refuses to arm in a network session, but it **cannot recognise leaderboard events**. Before you enter one, disable the mod: delete `enabled.txt` from the `LaunchControl` folder and restart the game. If `mods.txt` contains `LaunchControl : 1`, change it to `LaunchControl : 0` too.
-
 ## You need
 - Assetto Corsa Rally on Windows
 - UE4SS, the mod loader. Version 3.0.1-1217 is in the package, the installer adds it if you have none.
