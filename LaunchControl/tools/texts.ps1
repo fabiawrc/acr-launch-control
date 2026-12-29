@@ -5,6 +5,7 @@ $script:Texts = @{
   blockedkeys = 'Wheel buttons are not available. The keyboard keys still work.'
   quick1 = '1/2  LAUNCH CONTROL: press a wheel button, or a keyboard key F1 to F12.  Enter = keep {0}'
   quick2 = '2/2  CHANGE MODE (asphalt / gravel / snow): press a wheel button, or a keyboard key F1 to F12.  Enter = keep {0}'
+  launcherkeys = 'Note: keys were changed in ACR Launcher (keys-user.txt). Those win over the keyboard keys chosen here.'
   quickkey = '  Use a wheel button, F1 to F12, or Enter.'
   keyboard = 'keyboard {0}'
   quickpos = '  This one stays pressed (a rotary in a fixed position). Use another button now, the rotary can be set later in Setup.cmd.'

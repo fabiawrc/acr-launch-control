@@ -1,6 +1,6 @@
 -- Launch Control for Assetto Corsa Rally (UE4SS Lua mod)
 -- Buttons and keys are set in Setup.cmd. Your own values go to user\config.lua.
-local VERSION = "1.0.0"
+local VERSION = "1.1"
 local here = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*[/\\])") or ""
 local user = here .. "../user/"
 local function log(s) print("[LaunchControl] " .. tostring(s) .. "\n") end
@@ -21,6 +21,20 @@ if read(user .. "config.lua") then
 end
 local set = { autostart = "0", key_launch = "F7", key_mode = "F6", key_gauge = "F5", key_dump = "F8", key_test = "F9" }
 for k, v in (read(user .. "settings.txt") or ""):gmatch("([%w_]+)%s*=%s*([%w_]+)") do set[k] = v end
+
+-- Keys: a choice made in ACR Launcher wins, then the one from Setup.cmd, then the default
+local keys = dofile(here .. "keys.lua")
+local function chosen(name) return set[name] == "off" and "NONE" or set[name] end
+keys.setup("LaunchControl", {
+  { "launch", chosen("key_launch"), "Launch control on/off" },
+  { "mode", chosen("key_mode"), "Next mode: asphalt, gravel, snow" },
+  { "asphalt", "NONE", "Asphalt mode" },
+  { "gravel", "NONE", "Gravel mode" },
+  { "snow", "NONE", "Snow mode" },
+  { "gear_search", chosen("key_gauge"), "Search the gear display, only if L does not appear" },
+  { "details", chosen("key_dump"), "Write details to UE4SS.log" },
+  { "throttle_test", chosen("key_test"), "Throttle test: full throttle in neutral, the revs drop for 2 s" },
+}, true)
 
 local lc, test_until, last = logic.new(cfg), 0, os.clock()
 local told = {}
@@ -102,6 +116,7 @@ local order = { "asphalt", "gravel", "snow" }
 local permitted = false
 local mode_pressed = logic.button("seq")
 local manual, next_mode, surface, track = nil, false, nil, nil
+local key_mode = false -- mode asked for by a key: 0 next, 1 to 3 a given mode
 local flash, flash_until = nil, 0 -- short message on the dash
 local function show(text, now, time) flash, flash_until = text, now + time end
 -- picks the settings for the car and mode; not called while holding rpm or launching
@@ -161,19 +176,34 @@ local function label(d) -- gear from the telemetry as the display shows it
   local n = d.gear - cfg.gear_offset
   return n < 0 and "R" or n == 0 and "N" or tostring(math.floor(n))
 end
+-- The same wheel button can be set in Setup (read by the helper) and in ACR Launcher (read by the game).
+-- One press then arrives twice: the second one, from the other source, is ignored.
+local last_press = {}
+local function twice(what, source, now)
+  local p = last_press[what]
+  if p and p.source ~= source and now - p.at < 0.3 then return true end
+  last_press[what] = { source = source, at = now }; return false
+end
 local names = { off = "off", armed = "ARMED, waiting for full throttle", hold = "full throttle, holding rpm", go = "launching, limit rising" }
 local function frame()
   local now = os.clock(); local dt = math.min(now - last, 0.1); last = now
   alive(now)
   local d = telemetry()
-  if mode_pressed(d) then next_mode = d.cmd end
+  if key_mode then
+    if not twice("mode", "key", now) then next_mode = key_mode end
+    key_mode = false
+  end
+  if mode_pressed(d) and not twice("mode", "helper", now) then next_mode = d.cmd end
   if lc.state == "off" or lc.state == "armed" then -- during a start the choice waits until it ends
     local asked = next_mode; next_mode = false
     if d and d.car ~= "" then choose(d, now, asked) end
     if lc.state == "armed" and not permitted then lc:toggle() end
   end
-  if pressed(d) or want then
-    want, said = false, false
+  local by_key, by_helper = want, pressed(d); want = false
+  if by_key and twice("launch", "key", now) then by_key = false end
+  if by_helper and twice("launch", "helper", now) then by_helper = false end
+  if by_key or by_helper then
+    said = false
     local why
     if lc.state == "off" and d and not permitted then why = "this car is not in the list of cars with launch control"
     elseif lc.state == "off" and online() then why = "network session, launch control works offline only"
@@ -228,15 +258,13 @@ local function dump()
   pcall(gear.dump, gear)
   local d = telemetry(); log(d and ("telemetry: " .. d.rpm .. " rpm, " .. d.speed .. " km/h, gear " .. d.gear .. ", throttle " .. d.gas .. ", boost " .. d.boost .. ", car " .. d.car .. ", stage " .. d.track .. ", tyres " .. (d.tyre ~= "" and d.tyre or "not reported")) or "telemetry: nothing")
 end
-local function bind(name, fn)
-  local k = set[name]; if k == "off" then return end
-  if Key[k] then RegisterKeyBind(Key[k], fn) else log("unknown key " .. tostring(k) .. " for " .. name) end
-end
-bind("key_launch", function() want = true end)
-bind("key_mode", function() next_mode = 0 end)
-bind("key_gauge", function() ExecuteInGameThread(function() local g, e = pcall(gear.learn, gear); if not g then complain(e) end end) end)
-bind("key_dump", function() ExecuteInGameThread(function() local g, e = pcall(dump); if not g then complain(e) end end) end)
-bind("key_test", function() test_now = true end)
+keys.bind("launch", function() want = true end)
+keys.bind("mode", function() key_mode = 0 end)
+for i, name in ipairs(order) do keys.bind(name, function() key_mode = i end) end
+keys.bind("gear_search", function() ExecuteInGameThread(function() local g, e = pcall(gear.learn, gear); if not g then complain(e) end end) end)
+keys.bind("details", function() ExecuteInGameThread(function() local g, e = pcall(dump); if not g then complain(e) end end) end)
+keys.bind("throttle_test", function() test_now = true end)
+log("keys: launch control " .. keys.label("launch") .. ", mode " .. keys.label("mode"))
 
 if LoopInGameThreadAfterFrames then LoopInGameThreadAfterFrames(1, safe)
 else

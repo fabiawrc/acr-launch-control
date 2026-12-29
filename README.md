@@ -1,4 +1,4 @@
-# Launch Control for Assetto Corsa Rally 1.0.0
+# Launch Control for Assetto Corsa Rally 1.1
 
 Rally2 style launch control: hold full throttle on the start line, the rpm stays at the launch value and "L" blinks on the dash. During the launch the rpm limit rises until the car is moving.
 
@@ -24,7 +24,7 @@ The installer finds the game through Steam, copies the mod and adds UE4SS (the m
 A small helper window starts minimised with the game, it reads the wheel. You can turn this off in `Setup.cmd`, "Automatic start"; then run `Start helper.cmd` before driving.
 
 ### With ACR Launcher
-The launcher copies the mod. UE4SS has to be installed in the game. Then run `Setup.cmd` once in `acr\Binaries\Win64\ue4ss\Mods\LaunchControl`: it sets your buttons and lets the helper start with the game.
+The launcher copies the mod. UE4SS has to be installed in the game. Then run `Setup.cmd` once in `acr\Binaries\Win64\ue4ss\Mods\LaunchControl`: it sets your buttons and lets the helper start with the game. The buttons can also be changed in the launcher, newer versions accept wheel buttons too.
 
 ### Without the installer
 1. In Steam, right-click Assetto Corsa Rally > Manage > Browse local files. The game folder opens.
@@ -57,7 +57,7 @@ Before full throttle it is cancelled by releasing the handbrake, selecting a gea
 | F8 | writes details to UE4SS.log |
 | F9 | throttle test: hold full throttle in neutral, the rpm should drop for 2 s |
 
-Keys can be changed in Setup. A new stage preselects the mode by its name. After a change the dash shows A, G or S.
+Keys can be changed in Setup, or in ACR Launcher: Mods page, UE4SS list, click Launch Control. There you can also give asphalt, gravel and snow a key of their own. A key chosen in the launcher wins over Setup and works from the next game start. A new stage preselects the mode by its name. After a change the dash shows A, G or S.
 
 ## Cars
 | Car | Asphalt | Gravel | Snow |

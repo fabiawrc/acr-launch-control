@@ -95,8 +95,8 @@ function Install-Mod {
   }
 
   $dst = Join-Path $loader.Mods 'LaunchControl'; $update = Has (Join-Path $dst 'Scripts')
-  if ($update) { # old files go, buttons and settings in "user" stay
-    Get-ChildItem -LiteralPath $dst -Force | Where-Object { $_.Name -ne 'user' } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force }
+  if ($update) { # old files go; "user" and the keys chosen in ACR Launcher stay
+    Get-ChildItem -LiteralPath $dst -Force | Where-Object { $_.Name -notin 'user', 'keys-user.txt' } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force }
   }
   Copy-Tree $src $dst
   if ($added) { Set-Content -LiteralPath (Join-Path (Join-Path $dst 'user') 'ue4ss_added.txt') -Value 'UE4SS was added by the installer of Launch Control.' -Encoding ASCII }

@@ -205,6 +205,7 @@ function Start-Quick([bool]$again) {
 function Start-Setup {
   $isNew = -not (Test-Path -LiteralPath $SettingsFile)
   [void]@(Get-Presses); Start-Sleep -Milliseconds 500; [void]@(Get-Presses)
+  if (Test-Path -LiteralPath (Join-Path $Root 'keys-user.txt')) { Say (T 'launcherkeys') Yellow }
   if ($isNew -or $Buttons) { Start-Quick (-not $isNew); return }
   Say "$(T 'title') $Version" Cyan; Show-Devices
   while ($true) {
